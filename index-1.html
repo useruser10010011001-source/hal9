@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<title>صالون الأناقة</title>
+<style>
+:root{--bg:#eef3f2;--card:#fff;--ink:#12302d;--mute:#5a706d;--line:#cddbd8;--main:#0f5e57;--on:#fff;--red:#b8322f;--brass:#b98a2e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1f1d;--card:#172d2a;--ink:#e8f1ef;--mute:#9db5b1;--line:#2c4844;--main:#5cc2b5;--on:#08211e;--red:#ff8a83;--brass:#e0b258;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Kufi Arabic",Tahoma,system-ui,sans-serif}
+.pole{height:10px;background:repeating-linear-gradient(-45deg,#b8322f 0 12px,#fff 12px 24px,#1f4e8c 24px 36px,#fff 36px 48px)}
+main{max-width:480px;margin:auto;padding:16px}
+h1{margin:8px 0;font-size:28px}h2{font-size:17px;margin:22px 0 8px}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--brass)}
+input,select{width:100%;margin-bottom:8px}
+.on,.primary{background:var(--main);color:var(--on);border-color:var(--main)}
+.primary{width:100%;font-weight:bold}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>button{flex:1}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.coins{display:flex;gap:8px;margin:8px 0}
+.coin{width:36px;height:36px;border-radius:50%;border:2px dashed var(--brass);display:grid;place-items:center}
+.coin.full{border-style:solid;background:var(--brass);color:var(--card)}
+.mute{color:var(--mute);font-size:14px}.msg{color:var(--red);font-weight:bold}
+a.wa{display:block;text-align:center;border:1px solid var(--main);color:var(--main);border-radius:10px;padding:10px;text-decoration:none;margin:8px 0}
+label{display:block;font-size:14px}
+</style>
+</head>
+<body>
+<div class="pole"></div>
+<main>
+<h1><img src="logo.png" alt="" width="48" height="48" style="border-radius:12px;vertical-align:middle"> صالون الأناقة</h1>
+<div class="row"><button id="tabC">حجز موعد</button><button id="tabB">صفحة الحلاق</button></div>
+<div id="app"></div>
+</main>
+<script>
+const S={all:{hair:{n:"شعر",d:30},beard:{n:"لحية",d:20},both:{n:"شعر ولحية",d:45}}};
+const days=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+const cfg={open:"09:00",close:"19:00",lunchA:"12:30",lunchB:"13:30",off:[5],cc:"213",pin:"1234"};
+const key=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const min=t=>{const[h,m]=t.split(":").map(Number);return h*60+m};
+const hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const label=k=>{const d=new Date(k+"T00:00");return days[d.getDay()]+" "+d.getDate()+"/"+(d.getMonth()+1)};
+const today=key(new Date());
+let appts=[{id:1,name:"أمين",phone:"0550000001",s:"hair",date:today,t:600},{id:2,name:"ياسين",phone:"0550000002",s:"both",date:today,t:660}];
+let tokens={"0550000001":5,"0550000002":2},next=3;
+let view="c",auth=false,msg="",cancel=0,form={s:"hair",date:null,t:null,name:"",phone:""};
+
+const isOff=k=>cfg.off.includes(new Date(k+"T00:00").getDay());
+function dates(){const r=[];for(let i=0;i<14&&r.length<6;i++){const d=new Date();d.setDate(d.getDate()+i);if(!isOff(key(d)))r.push(key(d))}return r}
+function slots(date,s){
+  const len=S.all[s].d,now=new Date(),r=[];
+  for(let t=min(cfg.open);t+len<=min(cfg.close);t+=15){
+    if(date===today&&t<=now.getHours()*60+now.getMinutes())continue;
+    if(t<min(cfg.lunchB)&&t+len>min(cfg.lunchA))continue;
+    if(appts.some(a=>a.date===date&&t<a.t+S.all[a.s].d&&t+len>a.t))continue;
+    r.push(t);
+  }
+  return r;
+}
+const coins=n=>'<div class="coins">'+[1,2,3,4,5,6].map(i=>`<span class="coin ${i<=n?"full":""}">${i<=n?"✂":i}</span>`).join("")+"</div>";
+function balance(){
+  const n=tokens[form.phone]||0;
+  if(form.phone.length<9)return "";
+  return `<div class="box">رصيدك ${n} من 6 ${coins(n)}${n>=6?"<b>حلاقة شعرك القادمة مجانية</b>":""}</div>`;
+}
+function client(){
+  const ds=dates();
+  if(!ds.includes(form.date))form.date=ds[0];
+  if(!form.date)return "<p>لا توجد أيام عمل متاحة.</p>";
+  const sl=slots(form.date,form.s);
+  if(!sl.includes(form.t))form.t=null;
+  return `<h2>الخدمة</h2><div class="row">${Object.entries(S.all).map(([k,v])=>`<button data-s="${k}" class="${form.s===k?"on":""}">${v.n}<br><small>${v.d} دقيقة</small></button>`).join("")}</div>
+  <h2>اليوم</h2><div class="row">${ds.map(d=>`<button data-d="${d}" class="${form.date===d?"on":""}">${label(d)}</button>`).join("")}</div>
+  <h2>الساعة</h2><div class="grid">${sl.map(t=>`<button data-t="${t}" class="${form.t===t?"on":""}">${hm(t)}</button>`).join("")}</div>
+  ${sl.length?"":'<p class="mute">لا توجد أوقات في هذا اليوم، اختر يومًا آخر.</p>'}
+  <h2>معلوماتك</h2>
+  <input id="name" placeholder="الاسم" value="${esc(form.name)}">
+  <input id="phone" inputmode="tel" placeholder="رقم الهاتف" value="${esc(form.phone)}">
+  <div id="bal">${balance()}</div>
+  <p class="msg" role="status">${msg}</p>
+  <button class="primary" id="book">احجز الموعد</button>`;
+}
+function wa(a){
+  let p=a.phone.replace(/\D/g,"");
+  if(p.startsWith("00"))p=p.slice(2);else if(p.startsWith("0"))p=cfg.cc+p.slice(1);
+  const text=`مرحبا ${a.name}، نذكرك بموعدك في صالون الأناقة يوم ${label(a.date)} على ${hm(a.t)}. من فضلك أكد حضورك.`;
+  return "https://wa.me/"+p+"?text="+encodeURIComponent(text);
+}
+function barber(){
+  if(!auth)return `<h2>كلمة السر</h2><input id="pin" type="password" placeholder="للتجربة: 1234"><p class="msg">${msg}</p><button class="primary" id="login">دخول</button>`;
+  const list=[...appts].filter(a=>!a.done).sort((a,b)=>a.date.localeCompare(b.date)||a.t-b.t);
+  return `<h2>المواعيد القادمة</h2>${list.length?list.map(a=>{
+    const n=tokens[a.phone]||0,free=n>=6&&a.s!=="beard";
+    return `<div class="box"><b>${label(a.date)} على ${hm(a.t)}</b><br>${esc(a.name)}، ${S.all[a.s].n}<br><span class="mute">${esc(a.phone)} (${n} من 6)</span>
+    ${free?'<br><b class="msg">حلاقة الشعر مجانية</b>':""}
+    <a class="wa" target="_blank" rel="noopener" href="${wa(a)}">أرسل تذكير واتساب</a>
+    <div class="row"><button class="on" data-done="${a.id}">تمت الحلاقة</button><button data-x="${a.id}">${cancel===a.id?"اضغط للتأكيد":"إلغاء الموعد"}</button></div></div>`}).join(""):'<p class="mute">لا مواعيد بعد. شارك رابط الحجز مع زبائنك.</p>'}
+  <p class="msg" role="status">${msg}</p>
+  <h2>أوقات العمل</h2><div class="box">
+  ${[["open","الفتح"],["close","الإغلاق"],["lunchA","بداية الغداء"],["lunchB","نهاية الغداء"]].map(([k,n])=>`<label>${n}<input type="time" data-c="${k}" value="${cfg[k]}"></label>`).join("")}
+  <label>رمز البلد لواتساب<input data-c="cc" inputmode="numeric" value="${esc(cfg.cc)}"></label>
+  أيام العطلة<div class="grid">${days.map((d,i)=>`<button data-off="${i}" class="${cfg.off.includes(i)?"on":""}">${d}</button>`).join("")}</div></div>`;
+}
+function render(){
+  tabC.className=view==="c"?"on":"";tabB.className=view==="b"?"on":"";
+  app.innerHTML=view==="c"?client():barber();
+}
+tabC.onclick=()=>{view="c";msg="";render()};
+tabB.onclick=()=>{view="b";msg="";render()};
+app.addEventListener("input",e=>{
+  const el=e.target;
+  if(el.id==="name")form.name=el.value;
+  if(el.id==="phone"){form.phone=el.value.replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/\D/g,"");bal.innerHTML=balance()}
+});
+app.addEventListener("change",e=>{const k=e.target.dataset.c;if(k&&e.target.value){cfg[k]=e.target.value;render()}});
+app.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const d=b.dataset;msg="";
+  if(d.s)form.s=d.s;
+  else if(d.d)form.date=d.d;
+  else if(d.t)form.t=+d.t;
+  else if(b.id==="book"){
+    if(form.t===null)msg="اختر الساعة أولًا.";
+    else if(!form.name.trim()||form.phone.length<9)msg="اكتب اسمك ورقم هاتف صحيحًا.";
+    else if(!slots(form.date,form.s).includes(form.t))msg="هذا الوقت لم يعد متاحًا.";
+    else{appts.push({id:next++,name:form.name.trim(),phone:form.phone,s:form.s,date:form.date,t:form.t});msg="تم حجز موعدك يوم "+label(form.date)+" على "+hm(form.t);form.t=null}
+  }
+  else if(b.id==="login"){if(pin.value===cfg.pin)auth=true;else msg="كلمة السر غير صحيحة."}
+  else if(d.done){
+    const a=appts.find(x=>x.id===+d.done),n=tokens[a.phone]||0;
+    a.done=true;
+    if(n>=6&&a.s!=="beard"){tokens[a.phone]=0;msg="استفاد "+esc(a.name)+" من الحلاقة المجانية، وعاد رصيده إلى 0."}
+    else{tokens[a.phone]=Math.min(6,n+1);msg="رصيد "+esc(a.name)+" الآن "+tokens[a.phone]+" من 6."}
+  }
+  else if(d.x){if(cancel===+d.x){appts=appts.filter(a=>a.id!==cancel);cancel=0}else cancel=+d.x}
+  else if(d.off){const i=+d.off;cfg.off=cfg.off.includes(i)?cfg.off.filter(x=>x!==i):[...cfg.off,i]}
+  render();
+});
+render();
+</script>
+</body>
+</html>
